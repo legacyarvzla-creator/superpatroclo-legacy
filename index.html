@@ -3,25 +3,79 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+    <title>Patroclo WebAR</title>
     <script src="https://aframe.io/releases/1.4.0/aframe.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
     <script src="https://cdn.jsdelivr.net/gh/c-frame/aframe-extras@7.2.0/dist/aframe-extras.min.js"></script>
+    <style>
+      body {
+        margin: 0;
+        overflow: hidden;
+        font-family: Arial, sans-serif;
+      }
+      #estado {
+        position: fixed;
+        top: 16px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 20;
+        background: rgba(0, 0, 0, 0.72);
+        color: #fff;
+        padding: 8px 14px;
+        border-radius: 20px;
+        font-size: 13px;
+        text-align: center;
+        max-width: 90%;
+      }
+      #ui {
+        position: fixed;
+        bottom: 24px;
+        left: 0;
+        right: 0;
+        z-index: 20;
+        display: flex;
+        gap: 10px;
+        justify-content: center;
+        flex-wrap: wrap;
+        padding: 0 12px;
+      }
+      button {
+        padding: 12px 20px;
+        font-size: 15px;
+        border-radius: 25px;
+        cursor: pointer;
+      }
+      #colocarBtn {
+        display: none;
+        border: none;
+        background: #111;
+        color: #fff;
+        font-weight: bold;
+      }
+      #resetBtn {
+        display: none;
+        border: 1px solid #fff;
+        background: rgba(0, 0, 0, 0.72);
+        color: #fff;
+      }
+    </style>
   </head>
-  <body style="margin: 0; overflow: hidden;">
+  <body>
+    <div id="estado">Iniciando cámara y cargando Patroclo...</div>
+
     <a-scene
       mindar-image="imageTargetSrc: ./targets.mind; autoStart: true; uiLoading: no; uiError: no; uiWarning: no;"
-      gltf-model="dracoDecoderPath: https://www.gstatic.com/draco/versioned/decoders/1.5.6/;"
       color-space="sRGB"
       renderer="colorManagement: true, physicallyCorrectLights: true"
       vr-mode-ui="enabled: false"
       device-orientation-permission-ui="enabled: false">
 
-      <a-assets>
+      <a-assets timeout="20000">
         <a-asset-item id="miModelo" src="./patroclo.glb"></a-asset-item>
       </a-assets>
 
-      <a-light type="ambient" intensity="0.85"></a-light>
-      <a-light type="directional" position="1 2 1" intensity="0.9"></a-light>
+      <a-light type="ambient" intensity="0.9"></a-light>
+      <a-light type="directional" position="1 2 1" intensity="1.0"></a-light>
 
       <a-camera id="camara" position="0 0 0" look-controls="enabled: false"></a-camera>
 
@@ -37,29 +91,53 @@
       </a-entity>
     </a-scene>
 
-    <div id="ui" style="position: fixed; bottom: 24px; left: 0; right: 0; text-align: center; z-index: 10; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
-      <button id="colocarBtn" style="display: none; padding: 12px 20px; font-size: 15px; border-radius: 25px; border: none; background: #111; color: #fff; font-weight: bold;">
-        Colocar aquí (mesa / suelo)
-      </button>
-      <button id="resetBtn" style="display: none; padding: 12px 16px; font-size: 14px; border-radius: 25px; border: 1px solid #fff; background: rgba(0,0,0,0.65); color: #fff;">
-        Seguir llavero
-      </button>
+    <div id="ui">
+      <button id="colocarBtn">Colocar aquí (mesa / suelo)</button>
+      <button id="resetBtn">Seguir llavero</button>
     </div>
 
     <script>
+      const sceneEl = document.querySelector('a-scene');
       const marcador = document.querySelector('#marcadorLlavero');
       const escenaFigura = document.querySelector('#escenaFigura');
       const modeloEl = document.querySelector('#figura3D');
       const camaraEl = document.querySelector('#camara');
       const colocarBtn = document.querySelector('#colocarBtn');
       const resetBtn = document.querySelector('#resetBtn');
+      const estadoEl = document.querySelector('#estado');
 
-      let activado = false;
-      let modoLibre = false;
+      let modeloListo = false;
+      let targetDetectadoAlgunaVez = false;
       let targetVisible = false;
-      const alturaDeseada = 0.22; // ~22 cm de prueba para verlo bien; luego puedes bajar a 0.13
+      let modoLibre = false;
+      const alturaDeseada = 0.22; // ~22 cm de prueba; ajusta a 0.13 si lo quieres más pequeño
+
+      function setEstado(texto) {
+        estadoEl.textContent = texto;
+      }
+
+      // Configura Draco si el GLB lo utiliza
+      if (sceneEl.systems['gltf-model']) {
+        sceneEl.setAttribute('gltf-model', {
+          dracoDecoderPath: 'https://www.gstatic.com/draco/versioned/decoders/1.5.6/'
+        });
+      }
+
+      sceneEl.addEventListener('arReady', () => {
+        setEstado('Cámara lista. Enfoca el llavero.');
+      });
+
+      sceneEl.addEventListener('arError', () => {
+        setEstado('Error al iniciar RA. Revisa permisos de cámara o HTTPS.');
+      });
+
+      modeloEl.addEventListener('model-error', (e) => {
+        console.error('Error cargando patroclo.glb:', e);
+        setEstado('No se pudo cargar patroclo.glb. Revisa el archivo y su ruta.');
+      });
 
       modeloEl.addEventListener('model-loaded', () => {
+        modeloListo = true;
         const obj = modeloEl.getObject3D('mesh');
         if (!obj) return;
 
@@ -71,25 +149,40 @@
         const size = new THREE.Vector3();
         box.getSize(size);
 
-        if (size.y > 0.0001) {
-          const factor = alturaDeseada / size.y;
-          modeloEl.object3D.scale.set(factor, factor, factor);
-          modeloEl.object3D.updateMatrixWorld(true);
+        let factor = 0.2;
+        if (size.y > 0.0001 && Number.isFinite(size.y)) {
+          factor = alturaDeseada / size.y;
+          // Evita escalas extremas si una animación estira o colapsa la caja
+          if (factor < 0.005 || factor > 50) {
+            factor = 0.2;
+          }
+        }
 
-          const boxEscalado = new THREE.Box3().setFromObject(obj);
+        modeloEl.object3D.scale.set(factor, factor, factor);
+        modeloEl.object3D.updateMatrixWorld(true);
+
+        const boxEscalado = new THREE.Box3().setFromObject(obj);
+        if (Number.isFinite(boxEscalado.min.y)) {
           modeloEl.object3D.position.y = -boxEscalado.min.y;
         }
       });
 
       marcador.addEventListener('targetFound', () => {
         targetVisible = true;
-        activado = true;
-        escenaFigura.setAttribute('visible', 'true');
+        targetDetectadoAlgunaVez = true;
         colocarBtn.style.display = 'inline-block';
+
+        if (!modoLibre) {
+          escenaFigura.setAttribute('visible', 'true');
+          setEstado('Llavero detectado. Pulsa "Colocar aquí" para fijarlo.');
+        }
       });
 
       marcador.addEventListener('targetLost', () => {
         targetVisible = false;
+        if (!modoLibre) {
+          setEstado('Llavero fuera de vista. Acércalo o vuelve a enfocar.');
+        }
       });
 
       function actualizarSegunMarcador() {
@@ -101,13 +194,15 @@
 
           escenaFigura.object3D.position.copy(pos);
           escenaFigura.object3D.quaternion.copy(quat);
+          escenaFigura.setAttribute('visible', 'true');
         }
         requestAnimationFrame(actualizarSegunMarcador);
       }
       actualizarSegunMarcador();
 
       colocarBtn.addEventListener('click', () => {
-        if (!activado) return;
+        if (!targetDetectadoAlgunaVez && !modeloListo) return;
+
         modoLibre = true;
         targetVisible = false;
 
@@ -120,7 +215,7 @@
         camObj.getWorldDirection(camDir);
 
         const destino = camPos.clone().addScaledVector(camDir, 0.55);
-        destino.y -= 0.12;
+        destino.y -= 0.14;
 
         escenaFigura.object3D.position.copy(destino);
 
@@ -130,12 +225,17 @@
 
         colocarBtn.textContent = 'Reposicionar aquí';
         resetBtn.style.display = 'inline-block';
+        setEstado('Colocado en el espacio. Puedes moverte alrededor.');
       });
 
       resetBtn.addEventListener('click', () => {
         modoLibre = false;
         colocarBtn.textContent = 'Colocar aquí (mesa / suelo)';
         resetBtn.style.display = 'none';
+        if (!targetVisible) {
+          escenaFigura.setAttribute('visible', 'false');
+        }
+        setEstado('Modo seguimiento activo. Enfoca el llavero.');
       });
     </script>
   </body>
