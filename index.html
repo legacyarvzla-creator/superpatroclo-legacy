@@ -1,147 +1,90 @@
-<!DOCTYPE html>
-<html>
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-    <script src="https://aframe.io/releases/1.4.0/aframe.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
-    <script src="https://cdn.jsdelivr.net/gh/c-frame/aframe-extras@7.2.0/dist/aframe-extras.min.js"></script>
-  </head>
-  <body style="margin: 0; overflow: hidden;">
-    <a-scene
-      mindar-image="imageTargetSrc: ./targets.mind; autoStart: true; uiLoading: no; uiError: no; uiWarning: no;"
-      gltf-model="dracoDecoderPath: https://www.gstatic.com/draco/versioned/decoders/1.5.6/;"
-      color-space="sRGB"
-      renderer="colorManagement: true, physicallyCorrectLights: true"
-      vr-mode-ui="enabled: false"
-      device-orientation-permission-ui="enabled: false">
+const marcador = document.querySelector('#marcadorLlavero');
+const escenaFigura = document.querySelector('#escenaFigura');
+const modeloEl = document.querySelector('#figura3D');
+const camaraEl = document.querySelector('#camara');
+const colocarBtn = document.querySelector('#colocarBtn');
+const resetBtn = document.querySelector('#resetBtn');
 
-      <a-assets>
-        <a-asset-item id="miModelo" src="./patroclo.glb"></a-asset-item>
-      </a-assets>
+let activado = false;
+let modoLibre = false;
+let targetVisible = false;
+const alturaDeseada = 0.22; // Tamaño de prueba más visible (~22 cm)
 
-      <a-light type="ambient" intensity="0.85"></a-light>
-      <a-light type="directional" position="1 2 1" intensity="0.9"></a-light>
+modeloEl.addEventListener('model-loaded', () => {
+  const obj = modeloEl.getObject3D('mesh');
+  if (!obj) return;
 
-      <!-- MindAR controla la cámara; dejamos look-controls desactivado para evitar conflictos -->
-      <a-camera id="camara" position="0 0 0" look-controls="enabled: false"></a-camera>
+  modeloEl.object3D.scale.set(1, 1, 1);
+  modeloEl.object3D.position.set(0, 0, 0);
+  modeloEl.object3D.updateMatrixWorld(true);
 
-      <!-- Marcador del llavero / monitor -->
-      <a-entity id="marcadorLlavero" mindar-image-target="targetIndex: 0"></a-entity>
+  const box = new THREE.Box3().setFromObject(obj);
+  const size = new THREE.Vector3();
+  box.getSize(size);
 
-      <!-- Figura independiente en el espacio -->
-      <a-entity id="escenaFigura" visible="false">
-        <a-gltf-model
-          id="figura3D"
-          src="#miModelo"
-          position="0 0 0"
-          animation-mixer="clip: *; loop: repeat; crossFadeDuration: 0.15">
-        </a-gltf-model>
-      </a-entity>
-    </a-scene>
+  if (size.y > 0.0001) {
+    const factor = alturaDeseada / size.y;
+    modeloEl.object3D.scale.set(factor, factor, factor);
+    modeloEl.object3D.updateMatrixWorld(true);
 
-    <div id="ui" style="position: fixed; bottom: 24px; left: 0; right: 0; text-align: center; z-index: 10; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
-      <button id="colocarBtn" style="display: none; padding: 12px 20px; font-size: 15px; border-radius: 25px; border: none; background: #111; color: #fff; font-weight: bold;">
-        Colocar aquí (mesa / suelo)
-      </button>
-      <button id="resetBtn" style="display: none; padding: 12px 16px; font-size: 14px; border-radius: 25px; border: 1px solid #fff; background: rgba(0,0,0,0.65); color: #fff;">
-        Seguir llavero
-      </button>
-    </div>
+    const boxEscalado = new THREE.Box3().setFromObject(obj);
+    modeloEl.object3D.position.y = -boxEscalado.min.y;
+  }
+});
 
-    <script>
-      const marcador = document.querySelector('#marcadorLlavero');
-      const escenaFigura = document.querySelector('#escenaFigura');
-      const modeloEl = document.querySelector('#figura3D');
-      const camaraEl = document.querySelector('#camara');
-      const colocarBtn = document.querySelector('#colocarBtn');
-      const resetBtn = document.querySelector('#resetBtn');
+marcador.addEventListener('targetFound', () => {
+  targetVisible = true;
+  activado = true;
+  escenaFigura.setAttribute('visible', 'true');
+  colocarBtn.style.display = 'inline-block';
+});
 
-      let activado = false;
-      let modoLibre = false;
-      let targetVisible = false;
-      const alturaDeseada = 0.13; // ~13 cm
+marcador.addEventListener('targetLost', () => {
+  targetVisible = false;
+});
 
-      // 1. Escala el modelo a ~13 cm y apoya su base en Y = 0
-      modeloEl.addEventListener('model-loaded', () => {
-        const obj = modeloEl.getObject3D('mesh');
-        if (!obj) return;
+function actualizarSegunMarcador() {
+  if (targetVisible && !modoLibre) {
+    const pos = new THREE.Vector3();
+    const quat = new THREE.Quaternion();
+    marcador.object3D.getWorldPosition(pos);
+    marcador.object3D.getWorldQuaternion(quat);
 
-        modeloEl.object3D.scale.set(1, 1, 1);
-        modeloEl.object3D.position.set(0, 0, 0);
-        modeloEl.object3D.updateMatrixWorld(true);
+    escenaFigura.object3D.position.copy(pos);
+    escenaFigura.object3D.quaternion.copy(quat);
+  }
+  requestAnimationFrame(actualizarSegunMarcador);
+}
+actualizarSegunMarcador();
 
-        const box = new THREE.Box3().setFromObject(obj);
-        const size = new THREE.Vector3();
-        box.getSize(size);
+colocarBtn.addEventListener('click', () => {
+  if (!activado) return;
+  modoLibre = true;
+  targetVisible = false;
 
-        if (size.y > 0.0001) {
-          const factor = alturaDeseada / size.y;
-          modeloEl.object3D.scale.set(factor, factor, factor);
-          modeloEl.object3D.updateMatrixWorld(true);
+  const camObj = camaraEl.object3D;
+  camObj.updateMatrixWorld(true);
 
-          const boxEscalado = new THREE.Box3().setFromObject(obj);
-          modeloEl.object3D.position.y = -boxEscalado.min.y;
-        }
-      });
+  const camPos = new THREE.Vector3();
+  const camDir = new THREE.Vector3();
+  camObj.getWorldPosition(camPos);
+  camObj.getWorldDirection(camDir);
 
-      // 2. Detecta la imagen del llavero / monitor
-      marcador.addEventListener('targetFound', () => {
-        targetVisible = true;
-        activado = true;
-        escenaFigura.setAttribute('visible', 'true');
-        colocarBtn.style.display = 'inline-block';
-      });
+  const destino = camPos.clone().addScaledVector(camDir, 0.55);
+  destino.y -= 0.12;
 
-      marcador.addEventListener('targetLost', () => {
-        targetVisible = false;
-      });
+  escenaFigura.object3D.position.copy(destino);
 
-      // 3. Sigue al marcador mientras no estés en modo libre
-      function actualizarSegunMarcador() {
-        if (targetVisible && !modoLibre) {
-          const pos = new THREE.Vector3();
-          const quat = new THREE.Quaternion();
-          marcador.object3D.getWorldPosition(pos);
-          marcador.object3D.getWorldQuaternion(quat);
+  const eulerCam = new THREE.Euler().setFromQuaternion(camObj.quaternion, 'YXZ');
+  escenaFigura.object3D.rotation.set(0, eulerCam.y, 0);
+  escenaFigura.setAttribute('visible', 'true');
 
-          escenaFigura.object3D.position.copy(pos);
-          escenaFigura.object3D.quaternion.copy(quat);
-        }
-        requestAnimationFrame(actualizarSegunMarcador);
-      }
-      actualizarSegunMarcador();
+  colocarBtn.textContent = 'Reposicionar aquí';
+  resetBtn.style.display = 'inline-block';
+});
 
-      // 4. Coloca el modelo ~45 cm frente a donde apunta la cámara
-      colocarBtn.addEventListener('click', () => {
-        if (!activado) return;
-        modoLibre = true;
-
-        const camObj = camaraEl.object3D;
-        camObj.updateMatrixWorld(true);
-
-        const camPos = new THREE.Vector3();
-        const camDir = new THREE.Vector3();
-        camObj.getWorldPosition(camPos);
-        camObj.getWorldDirection(camDir);
-
-        const destino = camPos.clone().addScaledVector(camDir, 0.45);
-        escenaFigura.object3D.position.copy(destino);
-
-        // Mantiene a Patroclo vertical mirando hacia la cámara
-        const eulerCam = new THREE.Euler().setFromQuaternion(camObj.quaternion, 'YXZ');
-        escenaFigura.object3D.rotation.set(0, eulerCam.y, 0);
-
-        colocarBtn.textContent = 'Reposicionar aquí';
-        resetBtn.style.display = 'inline-block';
-      });
-
-      // 5. Vuelve a enganchar al marcador si se desea
-      resetBtn.addEventListener('click', () => {
-        modoLibre = false;
-        colocarBtn.textContent = 'Colocar aquí (mesa / suelo)';
-        resetBtn.style.display = 'none';
-      });
-    </script>
-  </body>
-</html>
+resetBtn.addEventListener('click', () => {
+  modoLibre = false;
+  colocarBtn.textContent = 'Colocar aquí (mesa / suelo)';
+  resetBtn.style.display = 'none';
+});
