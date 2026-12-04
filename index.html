@@ -1,34 +1,95 @@
 <!DOCTYPE html>
 <html>
   <head>
-  <script src="https://aframe.io/releases/1.4.0/aframe.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
-  <!-- Este es el componente de animaciones -->
-  <script src="https://cdn.jsdelivr.net/gh/c-frame/aframe-extras@7.2.0/dist/aframe-extras.min.js"></script>
-</head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+    <script src="https://aframe.io/releases/1.4.0/aframe.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
+    <script src="https://cdn.jsdelivr.net/gh/c-frame/aframe-extras@7.2.0/dist/aframe-extras.min.js"></script>
+  </head>
   <body>
-    <a-scene 
-      mindar-image="imageTargetSrc: ./targets.mind; autoStart: true; uiLoading: no; uiError: no; uiWarning: no;" 
-      color-space="sRGB" 
-      renderer="colorManagement: true, physicallyCorrectLights: true" 
-      vr-mode-ui="enabled: false" 
+    <a-scene
+      mindar-image="imageTargetSrc: ./targets.mind; autoStart: true; uiLoading: no; uiError: no; uiWarning: no;"
+      color-space="sRGB"
+      renderer="colorManagement: true, physicallyCorrectLights: true"
+      vr-mode-ui="enabled: false"
       device-orientation-permission-ui="enabled: false">
-      
+
       <a-assets>
-        <!-- Asegúrate de que el nombre del archivo sea igual a este -->
         <a-asset-item id="miModelo" src="./modelo.glb"></a-asset-item>
       </a-assets>
 
+      <a-light type="ambient" intensity="0.75"></a-light>
+      <a-light type="directional" position="1 2 1" intensity="0.85"></a-light>
+
       <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
 
-    <a-entity mindar-image-target="targetIndex: 0">
-  <a-gltf-model 
-    src="#miModelo" 
-    position="0 0 0" 
-    scale="0.5 0.5 0.5" 
-    animation-mixer="clip: *; loop: repeat; crossFadeDuration: 0">
-  </a-gltf-model>
-</a-entity>
+      <!-- Marcador del llavero -->
+      <a-entity id="marcadorLlavero" mindar-image-target="targetIndex: 0"></a-entity>
+
+      <!-- Figura independiente en el espacio (escala ~13 cm) -->
+      <a-entity id="escenaFigura" visible="false">
+        <a-gltf-model
+          id="figura3D"
+          src="#miModelo"
+          position="0 0 0"
+          animation-mixer="clip: *; loop: repeat; crossFadeDuration: 0">
+        </a-gltf-model>
+      </a-entity>
     </a-scene>
+
+    <div id="ui" style="position: fixed; bottom: 20px; left: 0; right: 0; text-align: center; z-index: 10;">
+      <button id="fijarBtn" style="padding: 10px 18px; font-size: 15px;">
+        Fijar posición en la mesa
+      </button>
+    </div>
+
+    <script>
+      const marcador = document.querySelector('#marcadorLlavero');
+      const escenaFigura = document.querySelector('#escenaFigura');
+      const modeloEl = document.querySelector('#figura3D');
+      const fijarBtn = document.querySelector('#fijarBtn');
+
+      let fijadoEnEspacio = false;
+      const alturaDeseada = 0.13; // 13 cm
+
+      // Ajusta tamaño real (~13 cm) y apoya la base en Y = 0
+      modeloEl.addEventListener('model-loaded', () => {
+        const mesh = modeloEl.getObject3D('mesh');
+        const box = new THREE.Box3().setFromObject(mesh);
+        const size = new THREE.Vector3();
+        box.getSize(size);
+
+        if (size.y > 0) {
+          const factor = alturaDeseada / size.y;
+          modeloEl.object3D.scale.set(factor, factor, factor);
+
+          const boxEscalado = new THREE.Box3().setFromObject(mesh);
+          modeloEl.object3D.position.y = -boxEscalado.min.y;
+        }
+      });
+
+      // Al enfocar el llavero, posiciona la figura sobre su ubicación
+      marcador.addEventListener('targetFound', () => {
+        if (fijadoEnEspacio) return;
+        escenaFigura.setAttribute('visible', 'true');
+
+        const pos = new THREE.Vector3();
+        const quat = new THREE.Quaternion();
+        marcador.object3D.getWorldPosition(pos);
+        marcador.object3D.getWorldQuaternion(quat);
+
+        escenaFigura.object3D.position.copy(pos);
+        escenaFigura.object3D.quaternion.copy(quat);
+      });
+
+      // Congela la posición para poder mover el teléfono alrededor sin depender del llavero
+      fijarBtn.addEventListener('click', () => {
+        fijadoEnEspacio = !fijadoEnEspacio;
+        fijarBtn.textContent = fijadoEnEspacio
+          ? 'Desbloquear (seguir llavero)'
+          : 'Fijar posición en la mesa';
+      });
+    </script>
   </body>
 </html>
