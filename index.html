@@ -6,7 +6,6 @@
     <title>Patroclo WebAR</title>
     <script src="https://aframe.io/releases/1.4.0/aframe.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
-    <script src="https://cdn.jsdelivr.net/gh/c-frame/aframe-extras@7.2.0/dist/aframe-extras.min.js"></script>
     <style>
       body {
         margin: 0;
@@ -61,7 +60,7 @@
     </style>
   </head>
   <body>
-    <div id="estado">Iniciando cámara y cargando Patroclo...</div>
+    <div id="estado">Iniciando cámara...</div>
 
     <a-scene
       mindar-image="imageTargetSrc: ./targets.mind; autoStart: true; uiLoading: no; uiError: no; uiWarning: no;"
@@ -69,10 +68,6 @@
       renderer="colorManagement: true, physicallyCorrectLights: true"
       vr-mode-ui="enabled: false"
       device-orientation-permission-ui="enabled: false">
-
-      <a-assets timeout="20000">
-        <a-asset-item id="miModelo" src="./patroclo.glb"></a-asset-item>
-      </a-assets>
 
       <a-light type="ambient" intensity="0.9"></a-light>
       <a-light type="directional" position="1 2 1" intensity="1.0"></a-light>
@@ -84,9 +79,9 @@
       <a-entity id="escenaFigura" visible="false">
         <a-gltf-model
           id="figura3D"
-          src="#miModelo"
+          src="./patroclo.glb"
           position="0 0 0"
-          animation-mixer="clip: *; loop: repeat; crossFadeDuration: 0.15">
+          scale="0.25 0.25 0.25">
         </a-gltf-model>
       </a-entity>
     </a-scene>
@@ -110,61 +105,25 @@
       let targetDetectadoAlgunaVez = false;
       let targetVisible = false;
       let modoLibre = false;
-      const alturaDeseada = 0.22; // ~22 cm de prueba; ajusta a 0.13 si lo quieres más pequeño
 
       function setEstado(texto) {
         estadoEl.textContent = texto;
       }
 
-      // Configura Draco si el GLB lo utiliza
-      if (sceneEl.systems['gltf-model']) {
-        sceneEl.setAttribute('gltf-model', {
-          dracoDecoderPath: 'https://www.gstatic.com/draco/versioned/decoders/1.5.6/'
-        });
-      }
-
       sceneEl.addEventListener('arReady', () => {
-        setEstado('Cámara lista. Enfoca el llavero.');
+        setEstado('Cámara lista. Enfoca el marcador.');
       });
 
       sceneEl.addEventListener('arError', () => {
         setEstado('Error al iniciar RA. Revisa permisos de cámara o HTTPS.');
       });
 
-      modeloEl.addEventListener('model-error', (e) => {
-        console.error('Error cargando patroclo.glb:', e);
-        setEstado('No se pudo cargar patroclo.glb. Revisa el archivo y su ruta.');
+      modeloEl.addEventListener('model-error', () => {
+        setEstado('Error cargando ./patroclo.glb. Revisa el nombre y la carpeta.');
       });
 
       modeloEl.addEventListener('model-loaded', () => {
         modeloListo = true;
-        const obj = modeloEl.getObject3D('mesh');
-        if (!obj) return;
-
-        modeloEl.object3D.scale.set(1, 1, 1);
-        modeloEl.object3D.position.set(0, 0, 0);
-        modeloEl.object3D.updateMatrixWorld(true);
-
-        const box = new THREE.Box3().setFromObject(obj);
-        const size = new THREE.Vector3();
-        box.getSize(size);
-
-        let factor = 0.2;
-        if (size.y > 0.0001 && Number.isFinite(size.y)) {
-          factor = alturaDeseada / size.y;
-          // Evita escalas extremas si una animación estira o colapsa la caja
-          if (factor < 0.005 || factor > 50) {
-            factor = 0.2;
-          }
-        }
-
-        modeloEl.object3D.scale.set(factor, factor, factor);
-        modeloEl.object3D.updateMatrixWorld(true);
-
-        const boxEscalado = new THREE.Box3().setFromObject(obj);
-        if (Number.isFinite(boxEscalado.min.y)) {
-          modeloEl.object3D.position.y = -boxEscalado.min.y;
-        }
       });
 
       marcador.addEventListener('targetFound', () => {
@@ -174,14 +133,14 @@
 
         if (!modoLibre) {
           escenaFigura.setAttribute('visible', 'true');
-          setEstado('Llavero detectado. Pulsa "Colocar aquí" para fijarlo.');
+          setEstado('Marcador detectado. Pulsa "Colocar aquí".');
         }
       });
 
       marcador.addEventListener('targetLost', () => {
         targetVisible = false;
         if (!modoLibre) {
-          setEstado('Llavero fuera de vista. Acércalo o vuelve a enfocar.');
+          setEstado('Marcador fuera de vista. Acércalo o enfoca de nuevo.');
         }
       });
 
@@ -235,7 +194,7 @@
         if (!targetVisible) {
           escenaFigura.setAttribute('visible', 'false');
         }
-        setEstado('Modo seguimiento activo. Enfoca el llavero.');
+        setEstado('Modo seguimiento activo. Enfoca el marcador.');
       });
     </script>
   </body>
